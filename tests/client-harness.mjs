@@ -270,6 +270,61 @@ finalState = definition.update({ state: finalState }, { event: stepEnd });
 const finalizedNode = definition.buildViewNode({ key: "k", kind: definition.kind, id: "1:1", state: finalState, start: { location: { kind: "step" } }, matches: [] });
 assert(finalizedNode !== null && finalizedNode.visibility === "hidden", `text-finalized step hides its live row, got ${JSON.stringify(finalizedNode)}`);
 
+// KINF Auto keeps the request selector, with a model reported by this reply only.
+const recipe = "chat-qwen4-35b-a3b-standard-q6-k-llamacpp-mtp";
+function autoMessage(model = "auto@auto", actual = recipe) {
+	const provider = "kinf-litellm";
+	const response = { kind: "pi-ai", version: 2, api: "openai-completions", provider, model,
+		responseId: "kinf-21-123", responseModel: actual, stopReason: "stop" };
+	const source = { kind: "model", provider, model, replayState: { response, blocks: [{ type: "text" }] } };
+	const message = { ...textMessage.data.message, id: "m1", role: "assistant", source };
+	return { ...textMessage, data: { ...textMessage.data, message, stream: [] } };
+}
+function autoSummary(events, model = "auto@auto", overrides = {}) {
+	let state = definition.start({}, { event: stepStart });
+	for (const event of events) state = definition.update({ state }, { event });
+	const settled = definition.buildViewNode({ key: "k", id: "1:1", state, matches: [] });
+	const answer = { ...node, turn: 1, step: 1, ...overrides };
+	const rendered = component({
+		messageId: answer.messageId, t,
+		useChat: selector => selector({ legacy: { nodes: [answer] }, nodes: new Map([["k", settled]]) }),
+		useProjection: () => ({ byTurn: { [answer.turn]: { model } } }),
+	});
+	return rendered.props.children.split(" · ")[0];
+}
+for (const selector of ["auto@auto", "auto@windows-3090"]) {
+	const event = autoMessage(selector);
+	assert(autoSummary([event, stepEnd], selector) === `${selector} → ${recipe}`, "completed Auto replies identify the serving recipe");
+	assert(autoSummary([event], selector, { turn: 2 }) === selector, "another turn must not inherit a resolved model");
+	assert(autoSummary([event], selector, { step: 2 }) === selector, "another step must not inherit a resolved model");
+	assert(autoSummary([event], selector, { messageId: "other" }) === selector, "the readout must belong to this assistant message");
+}
+const resolved = autoMessage();
+assert(autoSummary([resolved], "auto@windows-3090") === "auto@windows-3090", "a mismatched selector loses the serving annotation");
+for (const type of ["llm/retry", "assistant/attempt"]) {
+	assert(autoSummary([resolved, { ...resolved, type }]) === "auto@auto", `${type} clears any serving annotation`);
+}
+for (const actual of [null, "", "auto@auto", "auto@windows-3090", "openai/gpt", "chat-foo\nbar", "chat-<tag>", "chat-" + "x".repeat(96)]) {
+	assert(autoSummary([resolved, autoMessage("auto@auto", actual)]) === "auto@auto", "unverified response models stay hidden");
+}
+for (const mutate of [
+	event => { event.data.interrupted = true; },
+	event => { event.data.turn++; },
+	event => { event.data.step++; },
+	event => { event.data.message.source.provider = "external"; },
+	event => { delete event.data.message.source.replayState; },
+	event => { delete event.data.message.source.replayState.response.responseId; },
+	event => { event.data.message.source.replayState.response.responseId = "external-1"; },
+	event => { event.data.message.source.replayState.response.api = "other"; },
+	event => { event.data.message.source.replayState.response.model = "auto@elsewhere"; },
+	event => { event.data.message.source.replayState.response.provider = "external"; },
+	event => { event.data.message.source.replayState.response.stopReason = "error"; },
+]) {
+	const event = autoMessage();
+	mutate(event);
+	assert(autoSummary([event]) === "auto@auto", "unrelated or failed responses must not identify a serving recipe");
+}
+
 // The stop/finalize race: a reasoning-only assistant/message does NOT count
 // as a visible answer, so the aborted node still materializes — and now
 // carries the message's real usage for a genuine toks/s.
