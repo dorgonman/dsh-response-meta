@@ -11,6 +11,22 @@ The plugin hides the duplicate native assistant timestamp while preserving user
 message timestamps and the native usage and runtime detail buttons. Manually interrupted replies, including replies stopped during
 reasoning, receive an inline summary as well.
 
+### KINF Auto on Web and packaged Desktop
+
+With the optional host setting `kinfObservation`, a completed Auto reply can show
+`auto@auto → chat-example@workstation`. Configure the `dsh-response-meta` entry
+in the owner's `cordis.patch.yml` with the local mservice `port`, `instance`,
+absolute snapshot `registry` path and reviewed lowercase `registrySha256`
+under `config.kinfObservation`. Use the membership revision of the active
+Gateway. Refresh the pin after an authorized registry change.
+
+For a confirmed Auto model the host makes one bounded, credential-free GET
+to the loopback observation endpoint. It matches the request ID, time, delivery,
+variant, instance and host generation and maps the serving machine through
+the pinned local registry. Only the registered name accompanies the response
+as `kinfNode`. The requested selector stays unchanged. Older replies or
+unavailable evidence retain their existing label. No background polling runs.
+
 Example in a Chinese UI (11 px muted text):
 
 ```text

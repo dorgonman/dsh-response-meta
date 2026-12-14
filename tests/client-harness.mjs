@@ -272,10 +272,11 @@ assert(finalizedNode !== null && finalizedNode.visibility === "hidden", `text-fi
 
 // KINF Auto keeps the request selector, with a model reported by this reply only.
 const recipe = "chat-qwen4-35b-a3b-standard-q6-k-llamacpp-mtp";
-function autoMessage(model = "auto@auto", actual = recipe) {
+function autoMessage(model = "auto@auto", actual = recipe, kinfNode) {
 	const provider = "kinf-litellm";
 	const response = { kind: "pi-ai", version: 2, api: "openai-completions", provider, model,
 		responseId: "kinf-21-123", responseModel: actual, stopReason: "stop" };
+	if (kinfNode !== undefined) response.kinfNode = kinfNode;
 	const source = { kind: "model", provider, model, replayState: { response, blocks: [{ type: "text" }] } };
 	const message = { ...textMessage.data.message, id: "m1", role: "assistant", source };
 	return { ...textMessage, data: { ...textMessage.data, message, stream: [] } };
@@ -293,13 +294,23 @@ function autoSummary(events, model = "auto@auto", overrides = {}) {
 	return rendered.props.children.split(" · ")[0];
 }
 for (const selector of ["auto@auto", "auto@windows-3090"]) {
-	const event = autoMessage(selector);
-	assert(autoSummary([event, stepEnd], selector) === `${selector} → ${recipe}`, "completed Auto replies identify the serving recipe");
+	const event = autoMessage(selector, recipe, "windows-3090");
+	assert(autoSummary([event, stepEnd], selector) === `${selector} → ${recipe}@windows-3090`, "completed Auto replies identify the verified model and node");
+	assert(autoSummary([autoMessage(selector), stepEnd], selector) === `${selector} → ${recipe}`, "older messages never infer a node from the selector");
+	assert(autoSummary([event], selector, { interrupted: true }) === selector, "interrupted replies hide the route");
 	assert(autoSummary([event], selector, { turn: 2 }) === selector, "another turn must not inherit a resolved model");
 	assert(autoSummary([event], selector, { step: 2 }) === selector, "another step must not inherit a resolved model");
 	assert(autoSummary([event], selector, { messageId: "other" }) === selector, "the readout must belong to this assistant message");
 }
-const resolved = autoMessage();
+const resolved = autoMessage("auto@auto", recipe, "windows-3090");
+for (const invalid of [null, "", "auto", "Auto", "1node", "-node", "mac.local", "bad\nnode", "node\n", "a".repeat(64), "<tag>", ["node"], 42]) {
+	const event = autoMessage("auto@auto", recipe, invalid);
+	assert(autoSummary([resolved, event]) === `auto@auto → ${recipe}`, "invalid nodes retain only the verified model and clear stale suffixes");
+}
+const remote = autoMessage("auto@auto", recipe, "mac-builder");
+assert(autoSummary([remote]) === `auto@auto → ${recipe}@mac-builder`, "the node is specific to each reply");
+const mismatch = autoMessage("auto@windows-3090", recipe, "mac-builder");
+assert(autoSummary([mismatch], "auto@windows-3090") === `auto@windows-3090 → ${recipe}`, "a mismatched node must not qualify the model");
 assert(autoSummary([resolved], "auto@windows-3090") === "auto@windows-3090", "a mismatched selector loses the serving annotation");
 for (const type of ["llm/retry", "assistant/attempt"]) {
 	assert(autoSummary([resolved, { ...resolved, type }]) === "auto@auto", `${type} clears any serving annotation`);
@@ -320,7 +331,7 @@ for (const mutate of [
 	event => { event.data.message.source.replayState.response.provider = "external"; },
 	event => { event.data.message.source.replayState.response.stopReason = "error"; },
 ]) {
-	const event = autoMessage();
+	const event = autoMessage("auto@auto", recipe, "windows-3090");
 	mutate(event);
 	assert(autoSummary([event]) === "auto@auto", "unrelated or failed responses must not identify a serving recipe");
 }

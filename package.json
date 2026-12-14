@@ -1,7 +1,7 @@
 {
   "name": "dsh-response-meta",
   "description": "DSH web plugin: one live model and timing summary during every output",
-  "version": "0.4.1-kano.1",
+  "version": "0.4.1-kano.2",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -11,6 +11,7 @@
   },
   "files": [
     "lib/index.js",
+    "lib/kinf-node.js",
     "lib/client.js",
     "cordis.patch.yml",
     "package.json",
