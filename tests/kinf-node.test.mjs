@@ -75,7 +75,15 @@ test("both Auto selectors retain the delivered node, independent of the currentl
 	assert.equal(await f.run(), undefined);
 });
 
-test("direct and incomplete replies do not trigger a lookup", async t => {
+test("explicit measured replies require the exact ID and a registered node", async t => {
+	const f = await setup(t);
+	const kinfTimings = { queueMs: 237, serviceTtftMs: 410 };
+	assert.equal(await f.run(model, { kinfTimings }), "test-box");
+	assert.equal(await f.run("chat-elsewhere", { kinfTimings }), undefined);
+	assert.equal(f.calls.length, 1);
+});
+
+test("unmeasured direct and incomplete replies do not trigger a lookup", async t => {
 	const f = await setup(t);
 	assert.equal(await f.run(model), undefined);
 	for (const invalid of [{ responseId: "wrong" }, { stopReason: "error" }, { provider: "other" },

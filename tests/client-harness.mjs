@@ -72,6 +72,12 @@ assert(api.reasoningCharsOf([{ kind: "reasoning", text: "abc" }, { kind: "text",
 assert(api.outputTokensOf({ outputTokens: 42 }) === 42 && api.outputTokensOf(null) === null, "outputTokensOf guards");
 
 const zh = {
+	"queue": "排队与启动 {seconds} 秒",
+	"workerFirst": "开始执行至首 token {seconds} 秒",
+	"prefill": "处理输入 {count} tok · {seconds} 秒 · {rate} tok/s",
+	"decode": "原生生成 {count} tok · {seconds} 秒 · {rate} tok/s",
+	"stats": "本步统计",
+	"stepRate": "上方速度含本步等待时间。",
 	"thinking": "思考 {amount} tok",
 	"thinkingChars": "思考 {amount} 字",
 	"tokensPerSecond": "{tps} tok/s",
@@ -281,7 +287,7 @@ function autoMessage(model = "auto@auto", actual = recipe, kinfNode) {
 	const message = { ...textMessage.data.message, id: "m1", role: "assistant", source };
 	return { ...textMessage, data: { ...textMessage.data, message, stream: [] } };
 }
-function autoSummary(events, model = "auto@auto", overrides = {}) {
+function renderReceipt(events, model = "auto@auto", overrides = {}) {
 	let state = definition.start({}, { event: stepStart });
 	for (const event of events) state = definition.update({ state }, { event });
 	const settled = definition.buildViewNode({ key: "k", id: "1:1", state, matches: [] });
@@ -291,7 +297,28 @@ function autoSummary(events, model = "auto@auto", overrides = {}) {
 		useChat: selector => selector({ legacy: { nodes: [answer] }, nodes: new Map([["k", settled]]) }),
 		useProjection: () => ({ byTurn: { [answer.turn]: { model } } }),
 	});
-	return rendered.props.children.split(" · ")[0];
+	return rendered;
+}
+function autoSummary(events, model = "auto@auto", overrides = {}) {
+	return renderReceipt(events, model, overrides).props.children.split(" · ")[0];
+}
+for (const selector of ["auto@auto", recipe]) {
+	const event = autoMessage(selector, recipe, "windows-3090");
+	const timings = { queueMs: 20, serviceTtftMs: 1000, prefillMs: 500, evaluated: 20, decodeMs: 2000, generated: 50 };
+	event.data.message.source.replayState.response.kinfTimings = timings;
+	const result = renderReceipt([event], selector);
+	assert(result.type === "details", "phase details are accessible from the matching reply");
+	const [summary, detail] = result.props.children;
+	assert(summary.props.children.includes(recipe + "@windows-3090") && !summary.props.children.includes(recipe + " → " + recipe), "explicit label is not repeated");
+	const rows = detail.props.children.map(row => row.props.children).join("|");
+	assert(rows.includes("0.020") && rows.includes("40.00 tok/s") && rows.includes("25.00 tok/s"), "independent queue, prefill and native generation rates");
+	assert(renderReceipt([event], selector, { interrupted: true }).type === "span", "interruption drops metrics");
+	assert(renderReceipt([event], selector, { messageId: "other" }).type === "span", "no cross-message statistics");
+	assert(api.nativeDetails({ timings }, t).length === 0, "a missing registered node suppresses the details");
+	for (const invalid of [-1, 0, Infinity, "bad", null]) {
+		const invalidTime = { ...timings, decodeMs: invalid };
+		assert(api.nativeDetails({ node: "windows-3090", timings: invalidTime }, t).length === 3, "invalid native counters are omitted");
+	}
 }
 for (const selector of ["auto@auto", "auto@windows-3090"]) {
 	const event = autoMessage(selector, recipe, "windows-3090");

@@ -11,7 +11,7 @@ The plugin hides the duplicate native assistant timestamp while preserving user
 message timestamps and the native usage and runtime detail buttons. Manually interrupted replies, including replies stopped during
 reasoning, receive an inline summary as well.
 
-### KINF Auto on Web and packaged Desktop
+### KINF on Web and packaged Desktop
 
 With the optional host setting `kinfObservation`, a completed Auto reply can show
 `auto@auto → chat-example@workstation`. Configure the `dsh-response-meta` entry
@@ -20,12 +20,14 @@ absolute snapshot `registry` path and reviewed lowercase `registrySha256`
 under `config.kinfObservation`. Use the membership revision of the active
 Gateway. Refresh the pin after an authorized registry change.
 
-For a confirmed Auto model the host makes one bounded, credential-free GET
+For a confirmed Auto model or a measured explicit route the plugin makes one bounded, credential-free GET
 to the loopback observation endpoint. It matches the request ID, time, delivery,
 variant, instance and host generation and maps the serving machine through
 the pinned local registry. Only the registered name accompanies the response
 as `kinfNode`. The requested selector stays unchanged. Older replies or
 unavailable evidence retain their existing label. No background polling runs.
+
+Open **Step stats** on a verified reply to inspect queue and setup time, the interval from execution to first token, and the available native prefill and decode counters. The main rate includes the wait for the first token. Native rates count only tokens the engine actually evaluated over the corresponding engine interval. Tool calls and other model steps have their own timing windows.
 
 Example in a Chinese UI (11 px muted text):
 
